@@ -232,3 +232,14 @@ describe("single-runtime items (item-level runtime equals the requested runtime)
     ])
   })
 })
+
+describe("minijinja runtime", () => {
+  it("is a known runtime and matches .html templates and crate files", () => {
+    expect(isKnownRuntime("minijinja")).toBe(true)
+    expect(matchesRuntimeFile("ui/button/button.html", "minijinja")).toBe(true)
+    expect(matchesRuntimeFile("src/lib.rs", "minijinja")).toBe(true)
+    expect(matchesRuntimeFile("Cargo.toml", "minijinja")).toBe(true)
+    expect(matchesRuntimeFile("ui/button/button.html.j2", "minijinja")).toBe(false)
+    expect(matchesRuntimeFile("ui/button/button.html.twig", "minijinja")).toBe(false)
+  })
+})

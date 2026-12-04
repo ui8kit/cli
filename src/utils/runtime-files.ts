@@ -57,6 +57,9 @@ export function matchesRuntimeFile(filePath: string, runtime: string): boolean {
       return /\.html\.twig$/i.test(base) || /\.twig$/i.test(base)
     case "jinja2":
       return /\.(j2|jinja|jinja2)$/i.test(base)
+    case "minijinja":
+      // `.html` templates (MiniJinja has no special extension) and the Rust crate files.
+      return /\.(html|rs)$/i.test(base) || base === "Cargo.toml"
     default:
       return false
   }

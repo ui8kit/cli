@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-04
+
+### Added
+- Runtime **`minijinja`** (Rust; `--framework minijinja`, `--runtime minijinja`), registry `r/minijinja/` of `@ui8kit/registry` 3.6: the primitives as the local crate `ui8kit_minijinja` for MiniJinja 2.24+ and Laravel Rust views. `dir` is the crate root (default `crates/ui8kit`): `init` writes `Cargo.toml`, `build.rs`, `src/*.rs`, `ui8kit.html`; `add` writes `ui/<brick>/*.html`. Server runtime rules apply: no `package.json`, no npm install.
+- `init` detects MiniJinja from `Cargo.toml` (`minijinja = …`, or `laravel-rust` with the `minijinja` feature) when no JS framework is found.
+- Post-install hints from `meta.cargo`: the path dependency line for `Cargo.toml` (skipped when it is already there, a warning without `Cargo.toml`) and the `register` call (plain MiniJinja and Laravel Rust). The CLI never edits `Cargo.toml`.
+- `docs/minijinja.md`: install → depend → register → use.
+
+### Changed
+- For `runtime: "minijinja"` a registry target `src/…` is the crate's own `src/` under `dir` (the legacy `src/` prefix strip does not apply).
+
 ## [3.5.0] - 2026-11-10
 
 ### Added

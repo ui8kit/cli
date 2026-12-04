@@ -1,4 +1,4 @@
-// Server runtimes (templ/latte/twig/jinja2) as first-class: Go import rewrite, toolchain hints from meta,
+// Server runtimes (templ/latte/twig/jinja2/minijinja) as first-class: Go import rewrite, toolchain hints from meta,
 // no npm / package.json, lock + check.
 import fs from "fs"
 import os from "os"
@@ -22,12 +22,14 @@ const META: Record<string, Record<string, unknown>> = {
   twig: { composer: { require: { php: ">=8.1", "twig/twig": "^3.0" }, autoload: { "psr-4": { "UI8Kit\\Twig\\": "<dir>/runtime/" } } } },
   latte: { composer: { require: { php: ">=8.1", "latte/latte": "^3.0" }, autoload: { "psr-4": { "UI8Kit\\Latte\\": "<dir>/runtime/" } } } },
   jinja2: { python: { requirements: ["Jinja2>=3.1,<4"], package: "ui8kit_jinja" } },
+  minijinja: { cargo: { crate: "ui8kit_minijinja", minijinja: "2.24", dependency: 'ui8kit_minijinja = { path = "<dir>" }', register: "ui8kit_minijinja::register(&mut env)" } },
 }
 const FILES: Record<string, { utils: string[]; button: string[] }> = {
   templ: { utils: ["utils/utils.go"], button: ["ui/button/button.templ", "ui/button/button_templ.go"] },
   twig: { utils: ["runtime/Rt.php"], button: ["ui/button/Button.html.twig"] },
   latte: { utils: ["runtime/Rt.php"], button: ["ui/button/Button.latte"] },
   jinja2: { utils: ["ui8kit_jinja/__init__.py"], button: ["ui/button/button.html.j2"] },
+  minijinja: { utils: ["Cargo.toml", "build.rs", "src/lib.rs", "ui8kit.html"], button: ["ui/button/button.html"] },
 }
 const content = (rt: string, f: string) =>
   rt === "templ" && f.startsWith("ui/")
@@ -115,6 +117,7 @@ describe.each(Object.keys(FILES))("server runtime %s", (rt) => {
       twig: 'composer require "twig/twig:^3.0"',
       latte: 'composer require "latte/latte:^3.0"',
       jinja2: 'pip install "Jinja2>=3.1,<4"',
+      minijinja: 'ui8kit_minijinja = { path = "internal" }',
     }[rt]!
     expect(logs.filter((l) => l.includes(expected))).toHaveLength(1)
     if (rt === "twig" || rt === "latte") {
@@ -148,6 +151,42 @@ describe("templ go import", () => {
     const w = warns.find((x) => x.includes("No go.mod"))
     expect(w).toContain("go mod init <module>")
     expect(w).toContain("<module>/internal/utils")
+  })
+})
+
+describe("minijinja (Rust)", () => {
+  const cargo = (deps: string) => fs.writeFileSync(path.join(project, "Cargo.toml"), `[package]\nname = "app"\n\n[dependencies]\n${deps}\n`)
+
+  it("detects a MiniJinja Cargo.toml (Laravel Rust feature) and defaults dir to crates/ui8kit", async () => {
+    cargo('laravel-rust = { version = "0.2.0", features = ["minijinja", "database-sqlite"] }')
+    await initCommand({ yes: true, registryUrl: `${server.url}/minijinja`, strictCdn: true })
+    const config = JSON.parse(fs.readFileSync(path.join(project, "ui8kit.config.json"), "utf-8"))
+    expect(config.framework).toBe("minijinja")
+    expect(config.runtime).toBe("minijinja")
+    expect(config.dir).toBe("crates/ui8kit")
+    expect(config.typescript).toBe(false)
+    expect(fs.existsSync(path.join(project, "package.json"))).toBe(false)
+    // The crate root is <dir>: Cargo.toml / build.rs / src / ui8kit.html (no utils/ prefix).
+    for (const f of FILES.minijinja!.utils) expect(fs.existsSync(path.join(project, "crates/ui8kit", f)), f).toBe(true)
+    logs = []
+    await addCommand(["button"], { cache: false })
+    expect(fs.existsSync(path.join(project, "crates/ui8kit/ui/button/button.html"))).toBe(true)
+    expect(logs.some((l) => l.includes('ui8kit_minijinja = { path = "crates/ui8kit" }'))).toBe(true)
+    expect(logs.some((l) => l.includes("app.views().minijinja(ui8kit_minijinja::register)"))).toBe(true)
+    expect(installDependencies).not.toHaveBeenCalled()
+  })
+
+  it("skips the Cargo.toml hint once the path dependency is there; warns without Cargo.toml", async () => {
+    cargo('minijinja = "2"\nui8kit_minijinja = { path = "crates/ui8kit" }')
+    await initCommand({ yes: true, framework: "minijinja", registryUrl: `${server.url}/minijinja`, strictCdn: true })
+    logs = []
+    await addCommand(["button"], { cache: false, force: true })
+    expect(logs.some((l) => l.includes("Add to Cargo.toml"))).toBe(false)
+    expect(logs.some((l) => l.includes("ui8kit_minijinja::register(&mut env)"))).toBe(true)
+    fs.rmSync(path.join(project, "Cargo.toml"))
+    warns = []
+    await addCommand(["button"], { cache: false, force: true })
+    expect(warns.some((w) => w.includes("No Cargo.toml"))).toBe(true)
   })
 })
 

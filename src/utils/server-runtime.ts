@@ -3,8 +3,8 @@ import path from "node:path"
 import type { Component, Config } from "../registry/schema.js"
 import { normalizeDir, resolveFileInstallPath, toPosix } from "./paths.js"
 
-/** Server-template runtimes: toolchain deps are Go modules / Composer / pip, never npm. */
-export const SERVER_RUNTIMES = ["templ", "latte", "twig", "jinja2"] as const
+/** Server-template runtimes: toolchain deps are Go modules / Composer / pip / Cargo, never npm. */
+export const SERVER_RUNTIMES = ["templ", "latte", "twig", "jinja2", "minijinja"] as const
 export type ServerRuntime = (typeof SERVER_RUNTIMES)[number]
 
 export function isServerRuntime(value: string | undefined): value is ServerRuntime {
@@ -119,6 +119,9 @@ export function collectToolchainHints(components: Component[], config: Config, c
     for (const req of Array.isArray(meta.python?.requirements) ? meta.python.requirements : []) {
       if (typeof req === "string") add(commands, `pip install "${req}"`)
     }
+    if (meta.cargo && typeof meta.cargo === "object") {
+      for (const n of cargoHints(meta.cargo, config, cwd, warnings)) add(notes, n)
+    }
   }
   if (hasTempl && !readGoModulePath(cwd)) {
     const utilsDir = templUtilsDir(config)
@@ -130,6 +133,50 @@ export function collectToolchainHints(components: Component[], config: Config, c
     )
   }
   return { commands, notes, warnings }
+}
+
+/** Cargo.toml in `cwd`, or undefined. */
+export function readCargoToml(cwd = process.cwd()): string | undefined {
+  try {
+    return fs.readFileSync(path.join(cwd, "Cargo.toml"), "utf-8")
+  } catch {
+    return undefined
+  }
+}
+
+/** Whether a Cargo.toml manifest depends on MiniJinja (directly, or Laravel Rust with its `minijinja` feature). */
+export function cargoUsesMiniJinja(cargoToml: string): boolean {
+  const text = cargoToml.replace(/#.*$/gm, "")
+  return /^\s*minijinja\s*=/m.test(text) || /^\s*laravel-rust\s*=.*["']minijinja["']/m.test(text)
+}
+
+/**
+ * MiniJinja (`meta.cargo`): the kit is a local crate at `<dir>` — the app's Cargo.toml needs the path dependency
+ * and the environment needs `register`. Cargo.toml is never edited; an existing dependency line is detected.
+ */
+function cargoHints(cargo: Record<string, any>, config: Config, cwd: string, warnings: string[]): string[] {
+  const crate = typeof cargo.crate === "string" && cargo.crate ? cargo.crate : "ui8kit_minijinja"
+  const dir = normalizeDir(config.dir || "src")
+  const dependency = typeof cargo.dependency === "string" ? substituteDir(cargo.dependency, config) : `${crate} = { path = "${dir}" }`
+  const notes: string[] = []
+  const manifest = readCargoToml(cwd)
+  if (manifest === undefined) {
+    const w = `No Cargo.toml in ${cwd}: ${crate} is a local crate at ${dir}/; add it to your app's Cargo.toml as a path dependency.`
+    if (!warnings.includes(w)) warnings.push(w)
+  }
+  const escaped = crate.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  if (!manifest || !new RegExp(`^\\s*${escaped}\\s*=`, "m").test(manifest)) {
+    notes.push(`Add to Cargo.toml (local crate, not on crates.io):\n[dependencies]\n${dependency}`)
+  }
+  const register = typeof cargo.register === "string" ? cargo.register : `${crate}::register(&mut env)`
+  const laravel = typeof cargo.laravel === "string" ? cargo.laravel : `app.views().minijinja(${crate}::register)`
+  notes.push(
+    `Register the kit in your MiniJinja environment: ${register}\n` +
+      `  Laravel Rust: ${laravel}\n` +
+      `  Templates: {% import "ui8kit.html" as ui %}{{ ui.button({'Variant': 'outline'}, children='Save') }}\n` +
+      `  cargo build (build.rs embeds the installed templates; rebuild after every add).`,
+  )
+  return notes
 }
 
 /** Print hints once (callers pass every component installed in this run). */

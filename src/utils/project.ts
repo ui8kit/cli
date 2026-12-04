@@ -1,6 +1,7 @@
 import path from "path"
 import { Config, configSchema } from "../registry/schema.js"
 import { ensureDir as fsEnsureDir, pathExists, readJson, writeJson } from "./fs.js"
+import { cargoUsesMiniJinja, readCargoToml } from "./server-runtime.js"
 
 const MODERN_CONFIG_NAME = "ui8kit.config.json"
 
@@ -26,13 +27,19 @@ export async function hasReact(): Promise<boolean> {
 
 export async function detectFrameworkHint(): Promise<string> {
   const packageJsonPath = path.join(process.cwd(), "package.json")
-  if (!(await pathExists(packageJsonPath))) return "none"
+  if (!(await pathExists(packageJsonPath))) {
+    // Rust app rendering with MiniJinja (or Laravel Rust with its minijinja feature).
+    const cargo = readCargoToml()
+    return cargo !== undefined && cargoUsesMiniJinja(cargo) ? "minijinja" : "none"
+  }
   const packageJson = await readJson<Record<string, any>>(packageJsonPath)
   const deps = { ...packageJson.dependencies, ...packageJson.devDependencies }
   if ("svelte" in deps) return "svelte"
   if ("vue" in deps) return "vue"
   if ("solid-js" in deps) return "solid"
   if ("react" in deps) return "react"
+  const cargo = readCargoToml()
+  if (cargo !== undefined && cargoUsesMiniJinja(cargo)) return "minijinja"
   return "none"
 }
 

@@ -41,10 +41,10 @@ Update `CHANGELOG.md`, README / `docs/` when behavior changes. CI runs Linux (No
 - Primitive names are never hard-coded in the CLI: `add --all` installs whatever the registry index lists (registry 3.2.0: 19 primitives — box, text, button, link, label, form, input, textarea, select, checkbox, radio, switch, image, icon, dialog, disclosure, meter, progress, separator; `slot` React-only).
 - `init` aliases come from `DEFAULT_INSTALL_FOLDERS` (`@/ui` → `./src/primitives` for TS runtimes, `./src/ui` for server runtimes; `@/lib` → `./src/presets` / `./src/blocks/presets`; see `installFoldersFor`); covered by `tests/utils/release-3-2-1.test.ts`.
 
-- Registry `>= 3` is per-runtime: `r/{react,vue,svelte,solid,templ,latte,twig,jinja2}/` (`webcomponent` experimental: hidden, rejected unless `UI8KIT_EXPERIMENTAL=webcomponent`). Default version = CLI major (`@3`), not `@latest`.
+- Registry `>= 3` is per-runtime: `r/{react,vue,svelte,solid,templ,latte,twig,jinja2,minijinja}/` (`webcomponent` experimental: hidden, rejected unless `UI8KIT_EXPERIMENTAL=webcomponent`). Default version = CLI major (`@3`), not `@latest`.
 - Bricks install to `{dir}/primitives/<brick>/` (TS) or `{dir}/ui/<brick>/` (server runtimes), following registry `target`s; utils to `{dir}/utils` (bricks import `../../utils`).
 - `registry:rules` is installed by `init` only, to `.cursor/rules/ui8kit-primitives.mdc` (`{kit}`, `{globs}` substituted).
-- templ/latte/twig/jinja2 are first-class 3.x runtimes (`r/<runtime>/`), see `src/utils/server-runtime.ts`:
+- templ/latte/twig/jinja2/minijinja are first-class 3.x runtimes (`r/<runtime>/`), see `src/utils/server-runtime.ts`:
   - no `package.json` is created or required; item npm `dependencies` are never npm-installed for them;
   - go/composer/pip deps come from item `meta` (`meta.go.require`, `meta.composer.require`, `meta.python.requirements`) and are only **printed** (once, deduped). Never run them on the user's behalf unless asked;
   - templ: `github.com/ui8kit/codegen/generated/templ/utils` is rewritten to `<go.mod module>/<utils dir>` at plan time (so lock/check hashes include it); no go.mod → warning with manual fix;
@@ -101,6 +101,7 @@ npx ui8kit@3 init --yes --framework templ  --dir internal  && npx ui8kit@3 add b
 npx ui8kit@3 init --yes --framework twig   --dir templates && npx ui8kit@3 add button
 npx ui8kit@3 init --yes --framework latte  --dir templates && npx ui8kit@3 add button
 npx ui8kit@3 init --yes --framework jinja2 --dir templates && npx ui8kit@3 add button
+npx ui8kit@3 init --yes --framework minijinja --dir crates/ui8kit && npx ui8kit@3 add button   # ui8kit >= 3.6
 ```
 
 Post-install for server runtimes (the CLI prints the exact commands from item `meta`; it never runs them and never edits `composer.json` / `go.mod`):
@@ -112,6 +113,7 @@ Post-install for server runtimes (the CLI prints the exact commands from item `m
   ```
   (`UI8Kit\\Latte\\` for latte). Twig: `$twig->addExtension(new \UI8Kit\Twig\TwigExtension())`.
 - **jinja2**: `pip install "Jinja2>=3.1,<4"`; `from ui8kit_jinja import environment` → `environment().get_template("ui/button/button.html.j2").render(p={...}, children=...)`.
+- **minijinja**: add `ui8kit_minijinja = { path = "crates/ui8kit" }` to `Cargo.toml` (minijinja 2.24+, `preserve_order`), then `ui8kit_minijinja::register(&mut env)` (Laravel Rust: `app.views().minijinja(ui8kit_minijinja::register)`) → `{% import "ui8kit.html" as ui %}{{ ui.button({'Variant': 'outline'}, children='Save') }}`.
 
 ### Commands and flags (ui8kit 3.2)
 
@@ -119,7 +121,7 @@ Global: `-c, --cwd <dir>`, `-v, --verbose`, `--no-cache`, `-V, --version`.
 
 | Command | Flags |
 |---------|-------|
-| `init` | `-y, --yes`, `--framework <react\|vue\|svelte\|solid\|templ\|latte\|twig\|jinja2\|none>` (`webcomponent`: experimental, not in the registry yet; `UI8KIT_EXPERIMENTAL=webcomponent` to opt in), `--runtime <name>` (defaults to framework), `--dir <path>`, `--skip-core`, `-r, --registry <type>` (default `ui`), `--registry-url <url>`, `--registry-version <v>`, `--strict-cdn`, `--import-style <alias\|package>` (`package` deprecated) |
+| `init` | `-y, --yes`, `--framework <react\|vue\|svelte\|solid\|templ\|latte\|twig\|jinja2\|minijinja\|none>` (`webcomponent`: experimental, not in the registry yet; `UI8KIT_EXPERIMENTAL=webcomponent` to opt in), `--runtime <name>` (defaults to framework), `--dir <path>`, `--skip-core`, `-r, --registry <type>` (default `ui`), `--registry-url <url>`, `--registry-version <v>`, `--strict-cdn`, `--import-style <alias\|package>` (`package` deprecated) |
 | `add [components...]` | `-a, --all` (or `add all`), `-f, --force`, `--runtime <name>`, `--path <key=dir>` (repeatable, e.g. `ui=kit`), `--dry-run`, `--retry`, `-r, --registry <type>`, `--registry-url`, `--registry-version`, `--strict-cdn` |
 | `check` | offline verify vs `ui8kit.lock.json`; `--json`, `--adopt` (fetches registry, adopts only matching files), `--runtime`, `--registry-url`, `--registry-version`, `--strict-cdn` (the last three only with `--adopt`) |
 | `list` | `--json`, `-r, --registry`, `--registry-url`, `--registry-version`, `--strict-cdn` |
@@ -134,10 +136,10 @@ Global: `-c, --cwd <dir>`, `-v, --verbose`, `--no-cache`, `-V, --version`.
 ## Where registries live
 
 - **Default (3.4+)**: **`https://registry.buildy.tw/<runtime>/`** — no `--registry-url` needed:
-  - `https://registry.buildy.tw/<runtime>/index.json` (`react`, `vue`, `svelte`, `solid`, `templ`, `twig`, `latte`, `jinja2`)
-  - Layout: TS runtimes → `{dir}/primitives/<name>/`, `{dir}/presets/`, `{dir}/components/`, `{dir}/blocks/`, `{dir}/utils/`; server runtimes → `{dir}/ui/<name>/`, `{dir}/blocks/…`, helpers. `init` writes matching aliases (`@/ui` → `./src/primitives` for TS, `./src/ui` for templ/twig/latte/jinja2).
+  - `https://registry.buildy.tw/<runtime>/index.json` (`react`, `vue`, `svelte`, `solid`, `templ`, `twig`, `latte`, `jinja2`, `minijinja`)
+  - Layout: TS runtimes → `{dir}/primitives/<name>/`, `{dir}/presets/`, `{dir}/components/`, `{dir}/blocks/`, `{dir}/utils/`; server runtimes → `{dir}/ui/<name>/`, `{dir}/blocks/…`, helpers. `init` writes matching aliases (`@/ui` → `./src/primitives` for TS, `./src/ui` for templ/twig/latte/jinja2/minijinja).
 - **npm mirror (opt-in)**: `@ui8kit/registry@<CLI major>` on unpkg / jsDelivr (older layout `{dir}/ui/<name>/`): `--registry-url https://unpkg.com/@ui8kit/registry@3/r/<runtime>` or `"cdnBaseUrls": ["https://unpkg.com/@ui8kit/registry@latest/r", "https://cdn.jsdelivr.net/npm/@ui8kit/registry@latest/r"]` (`@latest` → CLI major, `/<runtime>` appended). It is no longer tried automatically (different layout, no silent mixing).
-- **Per runtime** (`react`, `vue`, `svelte`, `solid`, `templ`, `twig`, `latte`, `jinja2`; `webcomponent` is experimental) under `r/<runtime>/`:
+- **Per runtime** (`react`, `vue`, `svelte`, `solid`, `templ`, `twig`, `latte`, `jinja2`, `minijinja`; `webcomponent` is experimental) under `r/<runtime>/`:
   - `index.json` — catalogue
   - `components/ui/<name>.json` — primitives (e.g. `button.json`)
   - `utils/utils.json` — `registry:utils` (installed by `init`)

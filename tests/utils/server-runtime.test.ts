@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  cargoUsesMiniJinja,
   collectToolchainHints,
   isServerRuntime,
   parseGoModulePath,
@@ -15,7 +16,7 @@ const item = (runtime: string, meta: Record<string, unknown>): Component =>
 
 describe("server runtimes", () => {
   it("classifies runtimes", () => {
-    for (const rt of ["templ", "latte", "twig", "jinja2"]) expect(isServerRuntime(rt)).toBe(true)
+    for (const rt of ["templ", "latte", "twig", "jinja2", "minijinja"]) expect(isServerRuntime(rt)).toBe(true)
     for (const rt of ["react", "vue", undefined]) expect(isServerRuntime(rt)).toBe(false)
   })
 
@@ -59,5 +60,25 @@ describe("server runtimes", () => {
     expect(hints.commands).toEqual(["go get github.com/a-h/templ@v0.3.1070"])
     expect(hints.warnings[0]).toContain("go mod init")
     expect(hints.warnings[0]).toContain("<module>/internal/utils")
+  })
+})
+
+describe("minijinja cargo hints", () => {
+  it("detects MiniJinja in Cargo.toml (direct, Laravel Rust feature; not in comments)", () => {
+    expect(cargoUsesMiniJinja('[dependencies]\nminijinja = { version = "2.24" }\n')).toBe(true)
+    expect(cargoUsesMiniJinja('laravel-rust = { workspace = true, features = ["minijinja", "database-sqlite"] }\n')).toBe(true)
+    expect(cargoUsesMiniJinja('laravel-rust = { version = "0.2" }\n# minijinja = "2"\n')).toBe(false)
+  })
+
+  it("prints the path dependency with <dir> substituted and the register call", () => {
+    const hints = collectToolchainHints(
+      [item("minijinja", { cargo: { crate: "ui8kit_minijinja", dependency: 'ui8kit_minijinja = { path = "<dir>" }' } })],
+      { dir: "crates/ui8kit", aliases: {} } as unknown as Config,
+      "/nonexistent",
+    )
+    expect(hints.commands).toEqual([])
+    expect(hints.notes[0]).toContain('ui8kit_minijinja = { path = "crates/ui8kit" }')
+    expect(hints.notes[1]).toContain("ui8kit_minijinja::register(&mut env)")
+    expect(hints.warnings[0]).toContain("No Cargo.toml")
   })
 })

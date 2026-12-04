@@ -110,10 +110,13 @@ function asRuntime(value?: string, framework?: Framework): Runtime | undefined {
   return undefined
 }
 
+/** Default `--dir` of the MiniJinja kit: the local crate root (`ui8kit_minijinja = { path = "crates/ui8kit" }`). */
+export const MINIJINJA_DEFAULT_DIR = "crates/ui8kit"
+
 export function buildInitConfig(options: InitConfigOptions): Config {
-  const dir = normalizeDir(options.dir || SCHEMA_CONFIG.defaultDir)
   const framework = asFramework(options.framework)
   const runtime = asRuntime(options.runtime, framework)
+  const dir = normalizeDir(options.dir || (runtime === "minijinja" ? MINIJINJA_DEFAULT_DIR : SCHEMA_CONFIG.defaultDir))
   const aliases = defaultAliasesForDir(dir, runtime)
   const importStyle = resolveImportStyle(options.importStyle)
   if (importStyle === "package") {
@@ -202,7 +205,7 @@ export async function initCommand(options: InitOptions) {
         type: "text",
         name: "dir",
         message: "Install root (dir)",
-        initial: options.dir || "src",
+        initial: (prev: string) => options.dir || (prev === "minijinja" ? MINIJINJA_DEFAULT_DIR : "src"),
       },
       {
         type: "text",
@@ -234,7 +237,7 @@ export async function initCommand(options: InitOptions) {
       registry: registryName,
       framework,
       runtime: asRuntime(undefined, framework),
-      dir: responses.dir || "src",
+      dir: responses.dir || (framework === "minijinja" ? MINIJINJA_DEFAULT_DIR : "src"),
       globalCss: responses.globalCss,
       importStyle: resolveImportStyle(responses.importStyle),
       registryUrl: responses.registryUrl || options.registryUrl,
@@ -244,7 +247,7 @@ export async function initCommand(options: InitOptions) {
   }
 
   // Decided after the framework/runtime choice (flags or prompts). Server runtimes
-  // (templ/latte/twig/jinja2) never get a package.json: their deps are go/composer/pip.
+  // (templ/latte/twig/jinja2/minijinja) never get a package.json: their deps are go/composer/pip/cargo.
   if (!isServerRuntime(config.runtime) && !(await hasPackageJson())) {
     logger.warn("No package.json found — creating minimal package.json for CLI tooling.")
     await writeJson(

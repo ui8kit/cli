@@ -197,7 +197,8 @@ export function resolveFileInstallPath(
     if (original === dir || original.startsWith(dir + "/")) {
       rel = original === dir ? "" : original.slice(dir.length + 1)
       legacy = original
-    } else if (original.startsWith("src/")) {
+    } else if (original.startsWith("src/") && config.runtime !== "minijinja") {
+      // (MiniJinja: `src/*.rs` is the Rust crate's own src/ under the crate root `dir`, not a legacy prefix.)
       rel = original.slice(4)
       legacy = dir === "src" ? toPosix(path.posix.join("src", rel)) : toPosix(path.posix.join(dir, rel))
     } else {
