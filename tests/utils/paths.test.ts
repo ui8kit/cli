@@ -101,3 +101,13 @@ describe("registry:theme targets", () => {
     expect(applyPathOverrides({ paths: {} } as any, ["themes=css/skins"]).paths?.themes).toBe("css/skins")
   })
 })
+
+describe("minijinja targets (crate root = dir)", () => {
+  const mj = (dir: string) => base({ framework: "minijinja", runtime: "minijinja", typescript: false, dir } as Partial<Config>)
+  it("src/*.rs stays under the crate's own src/ for any dir, dir=src too", () => {
+    expect(resolveFileInstallPath(file("src/lib.rs"), "registry:utils", mj("crates/ui8kit"))).toBe("crates/ui8kit/src/lib.rs")
+    expect(resolveFileInstallPath(file("src/lib.rs"), "registry:utils", mj("src"))).toBe("src/src/lib.rs")
+    expect(resolveFileInstallPath(file("Cargo.toml"), "registry:utils", mj("src"))).toBe("src/Cargo.toml")
+    expect(resolveFileInstallPath(file("ui/button/button.html"), "registry:ui", mj("src"))).toBe("src/ui/button/button.html")
+  })
+})

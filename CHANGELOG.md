@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-04
+
+### Fixed
+- MiniJinja with `--dir src` (or any `dir` equal to a target's first folder): the crate's own `src/*.rs` were written to the crate root (`src/lib.rs` instead of `src/src/lib.rs`), so `cargo build` found no library. For `runtime: "minijinja"` every registry target is now relative to the crate root `dir`. The default `crates/ui8kit` was not affected.
+
 ## [3.6.0] - 2026-12-04
 
 ### Added
