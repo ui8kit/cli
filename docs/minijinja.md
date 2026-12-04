@@ -163,7 +163,7 @@ Then build the CSS (section 5) and run:
 cargo build --bin site
 ./target/debug/site dev --preset corporate --port 8000
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/ui8kit   # 200
-npx -y ui8px lint crates/ui8kit resources/views/ui8kit.html            # 0 violations
+npx -y ui8px@^0.4 lint crates/ui8kit resources/views/ui8kit.html       # 0 violations (ui8px >= 0.4 reads Jinja expressions)
 ```
 
 Notes for Laravel Rust: its engine runs `SemiStrict` with an `escape`/`e` filter that fails on undefined; the kit
