@@ -6,8 +6,13 @@ import {
   parseGoModulePath,
   rewriteGoImport,
   templUtilsImport,
+  transformTemplContent,
+  HTMLTEMPLATE_UTILS_IMPORT,
   TEMPL_UTILS_IMPORT,
 } from "../../src/utils/server-runtime.js"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import type { Component, Config } from "../../src/registry/schema.js"
 
 const config = { dir: "internal", aliases: {} } as unknown as Config
@@ -33,6 +38,22 @@ describe("server runtimes", () => {
     expect(out).toContain('"example.com/app/internal/utils/sub"')
     expect(out).toContain(`"${TEMPL_UTILS_IMPORT}x"`)
     expect(out).toContain('"strconv"')
+  })
+
+  it("html/template: maps the kit module root (ui, compose, blocks, orgutils, icons) to the utils parent; templ only utils", () => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "ui8kit-ht-"))
+    fs.writeFileSync(path.join(cwd, "go.mod"), "module example.com/app\n\ngo 1.22\n")
+    const root = HTMLTEMPLATE_UTILS_IMPORT.slice(0, -"/utils".length)
+    const src = `import (\n\t"${root}/ui"\n\tuiutils "${root}/orgutils"\n\t"${root}/compose"\n\t"${HTMLTEMPLATE_UTILS_IMPORT}"\n\t"${root}x/ui"\n)\n`
+    const out = transformTemplContent(src, item("htmltemplate", {}), config, cwd)
+    expect(out).toContain('"example.com/app/internal/ui"')
+    expect(out).toContain('uiutils "example.com/app/internal/orgutils"')
+    expect(out).toContain('"example.com/app/internal/compose"')
+    expect(out).toContain('"example.com/app/internal/utils"')
+    expect(out).toContain(`"${root}x/ui"`)
+    const templRoot = TEMPL_UTILS_IMPORT.slice(0, -"/utils".length)
+    expect(transformTemplContent(`"${templRoot}/ui/box"`, item("templ", {}), config, cwd)).toBe(`"${templRoot}/ui/box"`)
+    fs.rmSync(cwd, { recursive: true, force: true })
   })
 
   it("uses config.paths for the utils dir (posix even with backslashes)", () => {

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [3.7.1] - 2026-12-05
+
+### Fixed
+- `htmltemplate`: the compositions and blocks of `registry.buildy.tw/htmltemplate` import the kit's sibling packages (`…/generated/htmltemplate/ui`, `/compose`, `/blocks`, `/orgutils`, `/icons`); only `…/utils` was rewritten, so `go build` failed. The kit module root is now rewritten to `<go.mod module>/<dir>` (the parent of the utils folder; with a `paths` mapping that moves utils elsewhere only `…/utils` is rewritten, as before). templ is unchanged.
+
+### Docs
+- `docs/htmltemplate.md`: blocks and compositions (`blocks.Funcs()`, `ui8kit_block`).
+
 ## [3.7.0] - 2026-12-05
 
 ### Added

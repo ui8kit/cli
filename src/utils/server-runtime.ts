@@ -73,7 +73,13 @@ function itemImportPath(component: Component, runtime?: string): string {
 export function transformTemplContent(content: string, component: Component, config: Config, cwd = process.cwd(), runtime?: string): string {
   const mod = readGoModulePath(cwd)
   if (!mod) return content
-  return rewriteGoImport(content, itemImportPath(component, runtime), templUtilsImport(mod, config))
+  const from = itemImportPath(component, runtime)
+  const to = templUtilsImport(mod, config)
+  const out = rewriteGoImport(content, from, to)
+  // html/template: the compositions and blocks (registry.buildy.tw) also import the kit's sibling packages
+  // (<kit>/ui, /compose, /blocks, /orgutils, /icons); they land next to utils, so the kit module root maps to the utils parent.
+  if ((component.runtime ?? runtime) !== "htmltemplate" || !from.endsWith("/utils") || !to.endsWith("/utils")) return out
+  return rewriteGoImport(out, from.slice(0, -"/utils".length), to.slice(0, -"/utils".length))
 }
 
 export interface ToolchainHints {

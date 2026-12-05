@@ -73,5 +73,23 @@ The kit's own templates are embedded in package `ui`: nothing goes to `resources
 Tailwind v4 (standalone CLI is fine) must scan the Go templates: add `@source "../internal/ui8kit";` (path relative
 to your CSS entry) next to `@import "tailwindcss";`, plus your own views (`@source "../resources/views";`).
 
+## 5. Blocks and compositions (registry.buildy.tw, CLI 3.7.1+)
+
+The default registry `https://registry.buildy.tw/htmltemplate` also serves the compositions and the 168 blocks of
+the kit (the same items as every runtime, Go functions over `ui.<Part>` returning `(template.HTML, error)`):
+
+```bash
+npx ui8kit@latest add hero-simple faq-simple   # or add --all
+```
+
+- They land next to the primitives as packages of your module: `{dir}/compose`, `{dir}/blocks` (+ `blocks/presets`,
+  `blocks/recipes`, embedded), `{dir}/orgutils`, `{dir}/icons`. The CLI rewrites the kit module root
+  `github.com/ui8kit/codegen/generated/htmltemplate/…` to `<module>/<dir>/…` (3.7.0 rewrote `…/utils` only).
+- Every block registers itself; parse your views with `blocks.Funcs()` (`ui.Funcs()` + `ui8kit_block`):
+  `ViewFuncs: func(ctx context.Context) template.FuncMap { return blocks.Funcs() }`.
+- In a view: `{{ ui8kit_block "hero-simple" (ui8kit_dict "title" "Hello" "description" .Lead) }}`; props are the
+  JSON shapes of the TypeScript props (camelCase), `children` is `template.HTML` or escaped text. In Go:
+  `blocks.HeroSimple(blocks.HeroSimpleProps{Title: "Hello"})` or `blocks.Render("hero-simple", map[string]any{…})`.
+
 See also: [Server runtimes](../README.md#server-runtimes-templ-htmltemplate-latte-twig-jinja2-minijinja) ·
 codegen [docs/runtimes/htmltemplate.md](https://github.com/ui8kit/codegen/blob/main/docs/runtimes/htmltemplate.md).
