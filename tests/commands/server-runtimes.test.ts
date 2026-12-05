@@ -1,4 +1,4 @@
-// Server runtimes (templ/latte/twig/jinja2/minijinja) as first-class: Go import rewrite, toolchain hints from meta,
+// Server runtimes (templ/htmltemplate/latte/twig/jinja2/minijinja) as first-class: Go import rewrite, toolchain hints from meta,
 // no npm / package.json, lock + check.
 import fs from "fs"
 import os from "os"
@@ -17,8 +17,10 @@ const { resetCache } = await import("../../src/registry/api.js")
 const { logger } = await import("../../src/utils/logger.js")
 
 const GEN = "github.com/ui8kit/codegen/generated/templ/utils"
+const HGEN = "github.com/ui8kit/codegen/generated/htmltemplate/utils"
 const META: Record<string, Record<string, unknown>> = {
   templ: { go: { importPath: GEN, require: ["github.com/a-h/templ@v0.3.1070"] } },
+  htmltemplate: { go: { importPath: HGEN, require: [], funcs: "ui.Funcs()" } },
   twig: { composer: { require: { php: ">=8.1", "twig/twig": "^3.0" }, autoload: { "psr-4": { "UI8Kit\\Twig\\": "<dir>/runtime/" } } } },
   latte: { composer: { require: { php: ">=8.1", "latte/latte": "^3.0" }, autoload: { "psr-4": { "UI8Kit\\Latte\\": "<dir>/runtime/" } } } },
   jinja2: { python: { requirements: ["Jinja2>=3.1,<4"], package: "ui8kit_jinja" } },
@@ -26,6 +28,7 @@ const META: Record<string, Record<string, unknown>> = {
 }
 const FILES: Record<string, { utils: string[]; button: string[] }> = {
   templ: { utils: ["utils/utils.go"], button: ["ui/button/button.templ", "ui/button/button_templ.go"] },
+  htmltemplate: { utils: ["utils/utils.go", "utils/render.go", "ui/funcs.go"], button: ["ui/button.go", "ui/button/button.html"] },
   twig: { utils: ["runtime/Rt.php"], button: ["ui/button/Button.html.twig"] },
   latte: { utils: ["runtime/Rt.php"], button: ["ui/button/Button.latte"] },
   jinja2: { utils: ["ui8kit_jinja/__init__.py"], button: ["ui/button/button.html.j2"] },
@@ -34,7 +37,11 @@ const FILES: Record<string, { utils: string[]; button: string[] }> = {
 const content = (rt: string, f: string) =>
   rt === "templ" && f.startsWith("ui/")
     ? `package button\n\nimport (\n\tuiutils "${GEN}"\n)\n\nvar _ = uiutils.Cn\n`
-    : `// ${rt} ${f}\n`
+    : rt === "htmltemplate" && f.startsWith("ui/") && f.endsWith(".go")
+      ? `package ui\n\nimport (\n\t"embed"\n\n\tuiutils "${HGEN}"\n)\n\nvar _ = uiutils.Cn\nvar _ embed.FS\n`
+      : rt === "htmltemplate" && f.endsWith(".html")
+        ? `{{- /* ${f}: "${HGEN}" stays as written in templates */ -}}\n<button>{{$.Children}}</button>\n`
+        : `// ${rt} ${f}\n`
 
 let registryDir = ""
 let server: { url: string; close: () => Promise<void> }
@@ -114,6 +121,7 @@ describe.each(Object.keys(FILES))("server runtime %s", (rt) => {
     expect(report.ok).toBe(true)
     const expected = {
       templ: "go get github.com/a-h/templ@v0.3.1070",
+      htmltemplate: "laravel.Options{ViewFuncs: func(ctx context.Context) template.FuncMap { return ui.Funcs() }}",
       twig: 'composer require "twig/twig:^3.0"',
       latte: 'composer require "latte/latte:^3.0"',
       jinja2: 'pip install "Jinja2>=3.1,<4"',
@@ -204,5 +212,37 @@ describe("interactive init (no --yes)", () => {
     prompts.inject(["react", "src", "src/index.css", "", "alias"])
     await initCommand({ skipCore: true })
     expect(fs.existsSync(path.join(project, "package.json"))).toBe(true)
+  })
+})
+
+describe("htmltemplate go import", () => {
+  it("rewrites ui/*.go and ui/funcs.go to <go.mod module>/<dir>/utils; .html templates untouched; check green", async () => {
+    fs.writeFileSync(path.join(project, "go.mod"), "module example.com/app\n\ngo 1.26\n")
+    await init("htmltemplate", "internal/ui8kit")
+    await addCommand(["button"], { cache: false })
+    for (const f of ["ui/button.go", "ui/funcs.go"]) {
+      const text = fs.readFileSync(path.join(project, "internal/ui8kit", f), "utf-8")
+      expect(text, f).toContain('uiutils "example.com/app/internal/ui8kit/utils"')
+      expect(text, f).not.toContain(HGEN)
+    }
+    expect(fs.readFileSync(path.join(project, "internal/ui8kit/ui/button/button.html"), "utf-8")).toContain(HGEN)
+    expect(warns.some((w) => w.includes("go.mod"))).toBe(false)
+    expect((await runCheck({}, project)).ok).toBe(true)
+  })
+
+  it("is explicit only: a go.mod project is never auto-detected as htmltemplate", async () => {
+    fs.writeFileSync(path.join(project, "go.mod"), "module example.com/app\n\ngo 1.26\n")
+    const { detectFrameworkHint } = await import("../../src/utils/project.js")
+    expect(await detectFrameworkHint()).not.toBe("htmltemplate")
+  })
+
+  it("without go.mod warns with the html/template import and the manual fix", async () => {
+    await init("htmltemplate")
+    warns = []
+    await addCommand(["button"], { cache: false })
+    const w = warns.find((x) => x.includes("No go.mod"))
+    expect(w).toContain(HGEN)
+    expect(w).toContain("html/template")
+    expect(w).toContain("<module>/internal/utils")
   })
 })

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-05
+
+### Added
+- Runtime **`htmltemplate`** (Go stdlib `html/template`; `--framework htmltemplate`, `--runtime htmltemplate`), registry `r/htmltemplate/` of `@ui8kit/registry` 3.7: one Go package `ui` (`{dir}/ui/<brick>.go` + embedded `{dir}/ui/<brick>/*.html`), helpers `{dir}/utils/*.go` and `{dir}/ui/funcs.go` (`ui.Funcs()`: `ui8kit_render`, `ui8kit_classes`, `ui8kit_attrs`, `ui8kit_dict`, `ui8kit_list`, `ui8kit_cn`) for Laravel Go and any `html/template` app. Explicit only: a `go.mod` project is never auto-detected as `htmltemplate` (it stays ambiguous with templ).
+- Go import rewrite for `htmltemplate` (every installed `*.go`, from `go.mod`: `github.com/ui8kit/codegen/generated/htmltemplate/utils` → `<module>/<dir>/utils`), the no-`go.mod` warning with the html/template import, and a post-install note with the `ui.Funcs()` / `laravel.Options{ViewFuncs: …}` wiring.
+- `docs/htmltemplate.md`: install → wire → use → Tailwind.
+
 ## [3.6.1] - 2026-12-04
 
 ### Fixed

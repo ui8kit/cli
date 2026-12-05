@@ -16,7 +16,7 @@ const item = (runtime: string, meta: Record<string, unknown>): Component =>
 
 describe("server runtimes", () => {
   it("classifies runtimes", () => {
-    for (const rt of ["templ", "latte", "twig", "jinja2", "minijinja"]) expect(isServerRuntime(rt)).toBe(true)
+    for (const rt of ["templ", "htmltemplate", "latte", "twig", "jinja2", "minijinja"]) expect(isServerRuntime(rt)).toBe(true)
     for (const rt of ["react", "vue", undefined]) expect(isServerRuntime(rt)).toBe(false)
   })
 

@@ -4,7 +4,7 @@ import { SCHEMA_CONFIG } from "./schema-config.js"
 import { assertSafeRegistryPath, normalizeDir, resolveFileInstallPath, toPosix } from "./paths.js"
 import { filterFilesForRuntime } from "./runtime-files.js"
 import { applyTransforms, shouldTransformFile } from "./transform.js"
-import { isGoSourceFile, transformTemplContent } from "./server-runtime.js"
+import { GO_RUNTIMES, isGoSourceFile, transformTemplContent } from "./server-runtime.js"
 
 export interface PlannedFile {
   /** Registry file entry. */
@@ -37,7 +37,7 @@ export function renderRulesContent(content: string, component: Component, config
  * and `check` so the lock hashes match what was written.
  *  - `registry:rules`: target relative to the app root, `{kit}` / `{globs}` substituted;
  *  - others: `--runtime` filter → `resolveFileInstallPath` → import transforms;
- *  - templ `*.go` / `*.templ`: the generated utils import is rewritten to `<go.mod module>/<utils dir>`.
+ *  - templ / html/template `*.go` / `*.templ`: the generated utils import is rewritten to `<go.mod module>/<utils dir>`.
  * An item whose own `runtime` differs from `runtime` installs nothing.
  */
 export function planItemFiles(
@@ -60,11 +60,12 @@ export function planItemFiles(
   })
   return files.map((file) => {
     const rel = toPosix(resolveFileInstallPath(file, component.type, config))
-    const isTempl = (component.runtime ?? runtime) === "templ"
+    const itemRuntime = component.runtime ?? runtime
+    const isGo = itemRuntime !== undefined && GO_RUNTIMES.has(itemRuntime)
     const content = shouldTransformFile(path.posix.basename(rel))
       ? applyTransforms(file.content || "", config.aliases, config.importStyle || "alias")
-      : isTempl && isGoSourceFile(rel)
-        ? transformTemplContent(file.content || "", component, config, opts.cwd)
+      : isGo && isGoSourceFile(rel)
+        ? transformTemplContent(file.content || "", component, config, opts.cwd, itemRuntime)
         : rel.endsWith(".css")
           ? stripEscapingCssSources(file.content || "", rel)
           : file.content || ""

@@ -247,7 +247,7 @@ export async function initCommand(options: InitOptions) {
   }
 
   // Decided after the framework/runtime choice (flags or prompts). Server runtimes
-  // (templ/latte/twig/jinja2/minijinja) never get a package.json: their deps are go/composer/pip/cargo.
+  // (templ/htmltemplate/latte/twig/jinja2/minijinja) never get a package.json: their deps are go/composer/pip/cargo.
   if (!isServerRuntime(config.runtime) && !(await hasPackageJson())) {
     logger.warn("No package.json found — creating minimal package.json for CLI tooling.")
     await writeJson(

@@ -9,6 +9,7 @@ export const FRAMEWORKS = [
   "solid",
   "webcomponent",
   "templ",
+  "htmltemplate",
   "latte",
   "twig",
   "jinja2",
@@ -57,6 +58,7 @@ export const RUNTIMES = [
   "solid",
   "webcomponent",
   "templ",
+  "htmltemplate",
   "latte",
   "twig",
   "jinja2",
@@ -156,7 +158,7 @@ const DEFAULT_DIR = "src"
  * `init`, schema defaults and fallbacks), e.g. `{ ui: "./src/ui", … }`.
  */
 /** Server-template runtimes on registry.buildy.tw target `ui/<name>/…` and `blocks/presets/…`. */
-const SERVER_TEMPLATE_RUNTIMES = new Set(["templ", "latte", "twig", "jinja2", "minijinja"])
+const SERVER_TEMPLATE_RUNTIMES = new Set(["templ", "htmltemplate", "latte", "twig", "jinja2", "minijinja"])
 const SERVER_INSTALL_FOLDERS: Record<PathKey, string> = { ...DEFAULT_INSTALL_FOLDERS, ui: "ui", lib: "blocks/presets" }
 
 /** Install folders for a runtime (registry.buildy.tw layout). */
@@ -255,7 +257,7 @@ export const SCHEMA_CONFIG = {
   fieldDescriptions: {
     schema: "JSON Schema URL",
     framework: "Project framework / stack hint",
-    runtime: "Registry runtime: react|vue|svelte|solid|templ|latte|twig|jinja2|minijinja (webcomponent: experimental, not published)",
+    runtime: "Registry runtime: react|vue|svelte|solid|templ|htmltemplate|latte|twig|jinja2|minijinja (webcomponent: experimental, not published)",
     typescript: "Whether the project uses TypeScript",
     globalCss: "Path to global styles entry (Tailwind)",
     dir: "Install root for kit files (src, web/src, internal, …)",

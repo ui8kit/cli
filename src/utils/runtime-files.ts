@@ -51,6 +51,9 @@ export function matchesRuntimeFile(filePath: string, runtime: string): boolean {
         /_templ\.go$/i.test(base) ||
         /_gen\.go$/i.test(base)
       )
+    case "htmltemplate":
+      // Go html/template: package ui (`ui/<brick>.go`) + its embedded `ui/<brick>/*.html` templates.
+      return (/\.go$/i.test(base) && !/_test\.go$/i.test(base)) || /\.html$/i.test(base)
     case "latte":
       return /\.latte$/i.test(base)
     case "twig":

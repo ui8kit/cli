@@ -4,7 +4,7 @@ import type { Component, Config } from "../registry/schema.js"
 import { normalizeDir, resolveFileInstallPath, toPosix } from "./paths.js"
 
 /** Server-template runtimes: toolchain deps are Go modules / Composer / pip / Cargo, never npm. */
-export const SERVER_RUNTIMES = ["templ", "latte", "twig", "jinja2", "minijinja"] as const
+export const SERVER_RUNTIMES = ["templ", "htmltemplate", "latte", "twig", "jinja2", "minijinja"] as const
 export type ServerRuntime = (typeof SERVER_RUNTIMES)[number]
 
 export function isServerRuntime(value: string | undefined): value is ServerRuntime {
@@ -13,6 +13,16 @@ export function isServerRuntime(value: string | undefined): value is ServerRunti
 
 /** Import path baked into generated templ code (registry `utils` item `meta.go.importPath`). */
 export const TEMPL_UTILS_IMPORT = "github.com/ui8kit/codegen/generated/templ/utils"
+/** Import path baked into generated Go html/template code (`ui/*.go`). */
+export const HTMLTEMPLATE_UTILS_IMPORT = "github.com/ui8kit/codegen/generated/htmltemplate/utils"
+
+/** Go runtimes: the installed `.go` / `.templ` files import the kit's utils package. */
+export const GO_RUNTIMES = new Set(["templ", "htmltemplate"])
+
+/** Utils import baked into a runtime's generated Go code. */
+export function goUtilsImportFor(runtime: string | undefined): string {
+  return runtime === "htmltemplate" ? HTMLTEMPLATE_UTILS_IMPORT : TEMPL_UTILS_IMPORT
+}
 
 /** `module` directive of a go.mod file, or undefined. */
 export function parseGoModulePath(goMod: string): string | undefined {
@@ -51,19 +61,19 @@ export function rewriteGoImport(content: string, from: string, to: string): stri
   return content.replace(new RegExp(`"${escaped}(/[^"]*)?"`, "g"), (_m, rest: string | undefined) => `"${to}${rest ?? ""}"`)
 }
 
-function itemImportPath(component: Component): string {
+function itemImportPath(component: Component, runtime?: string): string {
   const p = component.meta?.go?.importPath
-  return typeof p === "string" && p ? p : TEMPL_UTILS_IMPORT
+  return typeof p === "string" && p ? p : goUtilsImportFor(component.runtime ?? runtime)
 }
 
 /**
- * Content transform for templ installs: point generated imports at the app's own utils package.
+ * Content transform for Go installs (templ, html/template): point generated imports at the app's own utils package.
  * Without go.mod (or module directive) the content is left unchanged (see `toolchainHints`).
  */
-export function transformTemplContent(content: string, component: Component, config: Config, cwd = process.cwd()): string {
+export function transformTemplContent(content: string, component: Component, config: Config, cwd = process.cwd(), runtime?: string): string {
   const mod = readGoModulePath(cwd)
   if (!mod) return content
-  return rewriteGoImport(content, itemImportPath(component), templUtilsImport(mod, config))
+  return rewriteGoImport(content, itemImportPath(component, runtime), templUtilsImport(mod, config))
 }
 
 export interface ToolchainHints {
@@ -91,10 +101,20 @@ export function collectToolchainHints(components: Component[], config: Config, c
   const add = (list: string[], v: string) => {
     if (!list.includes(v)) list.push(v)
   }
-  let hasTempl = false
+  let goRuntime: string | undefined
   for (const c of components) {
     const meta = (c.meta ?? {}) as Record<string, any>
-    if (c.runtime === "templ" || meta.go) hasTempl = true
+    if (c.runtime && GO_RUNTIMES.has(c.runtime)) goRuntime ??= c.runtime
+    else if (meta.go) goRuntime ??= "templ"
+    if (c.runtime === "htmltemplate" && c.type === "registry:utils") {
+      add(
+        notes,
+        `Go html/template: import the kit package "<module>/${normalizeDir(config.dir || "src")}/ui" and parse your views with ui.Funcs():\n` +
+          `  template.New("page").Funcs(ui.Funcs())\n` +
+          `  Laravel Go: laravel.Options{ViewFuncs: func(ctx context.Context) template.FuncMap { return ui.Funcs() }}\n` +
+          `  Templates: {{ ui8kit_render "button" (ui8kit_dict "Variant" "outline" "Children" "Save") }}`,
+      )
+    }
     for (const req of Array.isArray(meta.go?.require) ? meta.go.require : []) {
       if (typeof req === "string") add(commands, `go get ${req}`)
     }
@@ -123,13 +143,15 @@ export function collectToolchainHints(components: Component[], config: Config, c
       for (const n of cargoHints(meta.cargo, config, cwd, warnings)) add(notes, n)
     }
   }
-  if (hasTempl && !readGoModulePath(cwd)) {
+  if (goRuntime && !readGoModulePath(cwd)) {
     const utilsDir = templUtilsDir(config)
+    const from = goUtilsImportFor(goRuntime)
+    const label = goRuntime === "htmltemplate" ? "html/template" : "templ"
     add(
       warnings,
-      `No go.mod (module directive) in ${cwd}: generated templ code still imports "${TEMPL_UTILS_IMPORT}".\n` +
+      `No go.mod (module directive) in ${cwd}: generated ${label} code still imports "${from}".\n` +
         `   Fix: run "go mod init <module>" here and re-run "ui8kit add <items> --force",\n` +
-        `   or replace "${TEMPL_UTILS_IMPORT}" with "<module>/${utilsDir}" in every *.templ / *.go file under ${normalizeDir(config.dir || "src")}/.`,
+        `   or replace "${from}" with "<module>/${utilsDir}" in every *.templ / *.go file under ${normalizeDir(config.dir || "src")}/.`,
     )
   }
   return { commands, notes, warnings }
